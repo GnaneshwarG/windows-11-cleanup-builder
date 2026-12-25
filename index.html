@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Windows 11 Safe Debloat Script Builder</title>
+  <meta name="description" content="Generate custom PowerShell and Winget commands to remove preinstalled Windows 11 bloatware safely without breaking Microsoft Store or Xbox services.">
+  <style>
+    :root { --bg:#0b0f19; --card:#111827; --border:#1f2937; --text:#f3f4f6; --muted:#9ca3af; --accent:#38bdf8; --ok:#34d399; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.6; }
+    .wrap { max-width:900px; margin:40px auto; padding:0 20px; }
+    h1 { font-size:1.85rem; margin:0 0 6px; letter-spacing:-0.02em; }
+    .sub { color:var(--muted); margin:0 0 24px; font-size:0.95rem; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:22px; margin-bottom:20px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px; }
+    label.chk { display:flex; align-items:flex-start; gap:10px; background:#060911; border:1px solid var(--border); padding:12px; border-radius:8px; cursor:pointer; }
+    label.chk:hover { border-color:#334155; }
+    input[type="checkbox"] { margin-top:4px; accent-color:var(--accent); width:16px; height:16px; }
+    .pkg-name { font-weight:600; font-size:0.95rem; display:block; }
+    .pkg-id { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.78rem; color:var(--muted); }
+    pre { background:#060911; border:1px solid var(--border); border-radius:10px; padding:16px; overflow-x:auto; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.85rem; color:#e2e8f0; margin:12px 0; }
+    .actions { display:flex; gap:10px; flex-wrap:wrap; }
+    button { background:#1e293b; color:var(--text); border:1px solid #334155; padding:10px 16px; border-radius:8px; font-size:0.9rem; font-weight:600; cursor:pointer; }
+    button.primary { background:var(--accent); color:#0b0f19; border-color:var(--accent); }
+    button:hover { opacity:0.92; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Windows 11 Safe Debloat Script Builder</h1>
+    <p class="sub">Select preinstalled consumer apps to remove via PowerShell. Microsoft Store, Winget, and core runtime dependencies remain untouched.</p>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px;">
+        <strong style="font-size:1.05rem;">Select Packages to Remove</strong>
+        <div class="actions">
+          <button onclick="setAll(true)">Select Recommended</button>
+          <button onclick="setAll(false)">Clear All</button>
+        </div>
+      </div>
+      <div class="grid" id="pkgGrid"></div>
+    </div>
+
+    <div class="card">
+      <strong style="font-size:1.05rem;">Generated PowerShell Script (Run as Administrator)</strong>
+      <pre id="scriptOut"></pre>
+      <div class="actions">
+        <button class="primary" onclick="copyScript(this)">Copy PowerShell Script</button>
+        <button onclick="downloadPs1()">Download .ps1 File</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const packages = [
+      { label: "Clipchamp Video Editor", id: "Clipchamp.Clipchamp", rec: true },
+      { label: "Bing News", id: "Microsoft.BingNews", rec: true },
+      { label: "Bing Weather", id: "Microsoft.BingWeather", rec: true },
+      { label: "Microsoft Solitaire Collection", id: "Microsoft.MicrosoftSolitaireCollection", rec: true },
+      { label: "Microsoft Teams (Personal)", id: "MicrosoftTeams", rec: true },
+      { label: "Microsoft To Do", id: "Microsoft.Todos", rec: true },
+      { label: "Power Automate Desktop", id: "Microsoft.PowerAutomateDesktop", rec: true },
+      { label: "Feedback Hub", id: "Microsoft.WindowsFeedbackHub", rec: true },
+      { label: "Get Help", id: "Microsoft.GetHelp", rec: true },
+      { label: "Maps", id: "Microsoft.WindowsMaps", rec: true },
+      { label: "Your Phone / Phone Link", id: "Microsoft.YourPhone", rec: false },
+      { label: "Xbox Game Bar & Overlay", id: "Microsoft.XboxGamingOverlay", rec: false }
+    ];
+
+    const grid = document.getElementById("pkgGrid");
+    packages.forEach((p, i) => {
+      const el = document.createElement("label");
+      el.className = "chk";
+      el.innerHTML = `<input type="checkbox" id="chk_${i}" ${p.rec ? "checked" : ""} onchange="build()"><div><span class="pkg-name">${p.label}</span><span class="pkg-id">${p.id}</span></div>`;
+      grid.appendChild(el);
+    });
+
+    function setAll(recOnly) {
+      packages.forEach((p, i) => {
+        document.getElementById("chk_" + i).checked = recOnly ? p.rec : false;
+      });
+      build();
+    }
+
+    function build() {
+      const selected = packages.filter((_, i) => document.getElementById("chk_" + i).checked);
+      if (!selected.length) {
+        document.getElementById("scriptOut").textContent = "# Select at least one package above to generate a PowerShell cleanup script.";
+        return;
+      }
+      const list = selected.map(p => `    "${p.id}"`).join(",\n");
+      const code = `# Windows 11 Safe AppX Cleanup Script\n$Packages = @(\n${list}\n)\n\nforeach ($Pkg in $Packages) {\n    Write-Host "Removing $Pkg..." -ForegroundColor Cyan\n    Get-AppxPackage -Name "*$Pkg*" -AllUsers | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue\n    Get-AppxProvisionedPackage -Online | Where-Object { $_.DisplayName -like "*$Pkg*" } | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue\n}\nWrite-Host "Cleanup completed." -ForegroundColor Green`;
+      document.getElementById("scriptOut").textContent = code;
+    }
+
+    function copyScript(btn) {
+      navigator.clipboard.writeText(document.getElementById("scriptOut").textContent);
+      btn.textContent = "Copied!";
+      setTimeout(() => btn.textContent = "Copy PowerShell Script", 1800);
+    }
+
+    function downloadPs1() {
+      const blob = new Blob([document.getElementById("scriptOut").textContent], { type: "text/plain" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "Clean-Windows11Bloat.ps1";
+      a.click();
+    }
+    build();
+  </script>
+</body>
+</html>
